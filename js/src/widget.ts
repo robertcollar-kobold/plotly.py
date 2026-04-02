@@ -1440,6 +1440,28 @@ export class FigureView {
       if (msgData.source_view_id !== this.viewID) {
         var relayoutData = msgData.relayout_data;
         relayoutData["_doNotReportToPy"] = true;
+
+        // When the relayout contains image updates, pin the current axis
+        // ranges from the DOM into the same Plotly.relayout call. This
+        // prevents Plotly.js from recalculating axis ranges when it
+        // processes images positioned with data coordinates. The ranges
+        // are read here (JS-side) rather than from Python because the
+        // Python-side ranges may be stale due to round-trip latency.
+        var hasImages = Object.keys(relayoutData).some(function (k) {
+          return k === "images" || k.startsWith("images[");
+        });
+        if (hasImages) {
+          var fullLayout = this.getFullLayout();
+          for (var axKey in fullLayout) {
+            if (/^[xy]axis\d*$/.test(axKey)) {
+              var axRange = fullLayout[axKey].range;
+              if (axRange && !(axKey + ".range" in relayoutData)) {
+                relayoutData[axKey + ".range"] = axRange.slice();
+              }
+            }
+          }
+        }
+
         Plotly.relayout(this.el, msgData.relayout_data);
       }
 
