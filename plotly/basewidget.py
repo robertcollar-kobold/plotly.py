@@ -149,6 +149,32 @@ class BaseFigureWidget(BaseFigure, anywidget.AnyWidget):
     def show(self, *args, **kwargs):
         return self
 
+    def plotly_relayout(self, relayout_data, **kwargs):
+        """
+        Override BaseFigure.plotly_relayout to skip sending the relayout
+        message back to the frontend when the change originated there.
+
+        When a frontend view triggers a relayout (e.g. the user zooms),
+        the JS side sends the new axis ranges to Python. The base
+        implementation echoes those ranges back to JS via
+        _send_relayout_msg. This echo is redundant — the originating
+        view already has the new ranges — and creates a second
+        _py2js_relayout message that arrives at JS just before the
+        image-update message. The two rapid messages can cause erratic
+        rendering in Plotly.js.
+
+        By skipping the echo when source_view_id is present, only
+        Python-initiated changes (like layout.images updates from
+        callbacks) are sent to JS.
+        """
+        source_view_id = kwargs.get("source_view_id")
+
+        relayout_changes = self._perform_plotly_relayout(relayout_data)
+        if relayout_changes:
+            if not source_view_id:
+                self._send_relayout_msg(relayout_changes)
+            self._dispatch_layout_change_callbacks(relayout_changes)
+
     # Python -> JavaScript Messages
     # -----------------------------
     def _send_relayout_msg(self, layout_data, source_view_id=None):
