@@ -1407,7 +1407,7 @@ export class FigureView {
   /**
    * Handle Plotly.restyle request
    */
-  do_restyle() {
+  async do_restyle() {
     /** @type {Py2JsRestyleMsg} */
     var msgData: Py2JsRestyleMsg = this.model.get("_py2js_restyle");
     if (msgData !== null) {
@@ -1417,7 +1417,7 @@ export class FigureView {
       );
 
       restyleData["_doNotReportToPy"] = true;
-      Plotly.restyle(this.el, restyleData, traceIndexes);
+      await Plotly.restyle(this.el, restyleData, traceIndexes);
 
       // ### Send trace deltas ###
       // We create an array of deltas corresponding to the restyled
@@ -1433,14 +1433,14 @@ export class FigureView {
   /**
    * Handle Plotly.relayout request
    */
-  do_relayout() {
+  async do_relayout() {
     /** @type {Py2JsRelayoutMsg} */
     var msgData: Py2JsRelayoutMsg = this.model.get("_py2js_relayout");
     if (msgData !== null) {
       if (msgData.source_view_id !== this.viewID) {
         var relayoutData = msgData.relayout_data;
         relayoutData["_doNotReportToPy"] = true;
-        Plotly.relayout(this.el, msgData.relayout_data);
+        await Plotly.relayout(this.el, msgData.relayout_data);
       }
 
       // ### Send layout delta ###
@@ -1452,7 +1452,7 @@ export class FigureView {
   /**
    * Handle Plotly.update request
    */
-  do_update() {
+  async do_update() {
     /** @type {Py2JsUpdateMsg} */
     var msgData: Py2JsUpdateMsg = this.model.get("_py2js_update");
 
@@ -1464,7 +1464,7 @@ export class FigureView {
       );
 
       style["_doNotReportToPy"] = true;
-      Plotly.update(this.el, style, layout, traceIndexes);
+      await Plotly.update(this.el, style, layout, traceIndexes);
 
       // ### Send trace deltas ###
       // We create an array of deltas corresponding to the updated
