@@ -17,6 +17,22 @@ class BaseFigureWidget(BaseFigure, anywidget.AnyWidget):
 
     _esm = pathlib.Path(__file__).parent / "package_data" / "widgetbundle.js"
 
+    # Re-entrancy guard for layout change callback dispatch.
+    # When a layout change callback modifies the layout (e.g. setting layout.images),
+    # this triggers _relayout_child -> _dispatch_layout_change_callbacks again.
+    # Without this guard, the nested dispatch can re-trigger axis range callbacks,
+    # creating a feedback loop that causes erratic axis jumping.
+    _dispatching_layout_change = False
+
+    def _dispatch_layout_change_callbacks(self, relayout_data):
+        if self._dispatching_layout_change:
+            return
+        self._dispatching_layout_change = True
+        try:
+            super()._dispatch_layout_change_callbacks(relayout_data)
+        finally:
+            self._dispatching_layout_change = False
+
     # ### _data and _layout ###
     # These properties store the current state of the traces and
     # layout as JSON-style dicts. These dicts do not store any subclasses of
