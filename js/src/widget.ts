@@ -1242,7 +1242,10 @@ export class FigureView {
       return;
     }
 
-    if (data["data"] && data["data"][0].hasOwnProperty("_doNotReportToPy")) {
+    if (
+      (data["data"] && data["data"].hasOwnProperty("_doNotReportToPy")) ||
+      (data["layout"] && data["layout"].hasOwnProperty("_doNotReportToPy"))
+    ) {
       // Update originated on the Python side
       return;
     }
@@ -1464,6 +1467,7 @@ export class FigureView {
       );
 
       style["_doNotReportToPy"] = true;
+      layout["_doNotReportToPy"] = true;
       Plotly.update(this.el, style, layout, traceIndexes);
 
       // ### Send trace deltas ###
