@@ -821,6 +821,13 @@ export class FigureView {
   model: FigureModel;
   el: HTMLElement;
 
+  // Pending relayout data accumulated across multiple _py2js_relayout messages.
+  // A microtask flushes the accumulated data in a single Plotly.relayout call,
+  // so that e.g. axis-range and image updates arrive as one atomic operation.
+  _pendingRelayoutData: Record<string, any> | null = null;
+  _pendingLayoutEditId: any = null;
+  _relayoutFlushScheduled: boolean = false;
+
   constructor(model: FigureModel, el: HTMLElement) {
     this.model = model;
     this.el = el;
@@ -1431,21 +1438,57 @@ export class FigureView {
   }
 
   /**
-   * Handle Plotly.relayout request
+   * Handle Plotly.relayout request.
+   *
+   * Relayout data is accumulated and flushed in a single Plotly.relayout call
+   * on the next microtask. When a Python callback updates layout.images in
+   * response to an axis-range change, Python sends the range echo and the
+   * image update as two separate _py2js_relayout messages within the same
+   * synchronous execution block. Without batching, the images arrive in their
+   * own Plotly.relayout call (without axis ranges), allowing Plotly.js to
+   * recompute ranges during the relayout and feed those back to Python,
+   * creating a feedback loop. Batching merges the two messages into one
+   * atomic Plotly.relayout call that includes both ranges and images.
    */
-  async do_relayout() {
+  do_relayout() {
     /** @type {Py2JsRelayoutMsg} */
     var msgData: Py2JsRelayoutMsg = this.model.get("_py2js_relayout");
     if (msgData !== null) {
-      if (msgData.source_view_id !== this.viewID) {
-        var relayoutData = msgData.relayout_data;
-        relayoutData["_doNotReportToPy"] = true;
-        await Plotly.relayout(this.el, msgData.relayout_data);
+      // Always accumulate relayout data so that axis ranges from the
+      // source-view echo are present when a follow-up image update is
+      // flushed. Without this, images would be sent to Plotly.relayout
+      // without the ranges that triggered them, letting Plotly.js
+      // recompute ranges on its own.
+      if (!this._pendingRelayoutData) {
+        this._pendingRelayoutData = {};
       }
+      Object.assign(this._pendingRelayoutData, msgData.relayout_data);
+      this._pendingLayoutEditId = msgData.layout_edit_id;
 
-      // ### Send layout delta ###
-      var layout_edit_id = msgData.layout_edit_id;
-      this._sendLayoutDelta(layout_edit_id);
+      if (!this._relayoutFlushScheduled) {
+        this._relayoutFlushScheduled = true;
+        queueMicrotask(() => this._flushRelayout());
+      }
+    }
+  }
+
+  /**
+   * Flush accumulated relayout data in a single Plotly.relayout call.
+   */
+  async _flushRelayout() {
+    this._relayoutFlushScheduled = false;
+    var data = this._pendingRelayoutData;
+    var editId = this._pendingLayoutEditId;
+    this._pendingRelayoutData = null;
+    this._pendingLayoutEditId = null;
+
+    if (data) {
+      data["_doNotReportToPy"] = true;
+      await Plotly.relayout(this.el, data);
+    }
+
+    if (editId !== null) {
+      this._sendLayoutDelta(editId);
     }
   }
 
