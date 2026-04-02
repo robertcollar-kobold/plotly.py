@@ -1431,16 +1431,27 @@ export class FigureView {
   }
 
   /**
-   * Handle Plotly.relayout request
+   * Handle Plotly.relayout request using Plotly.react for atomic updates.
+   *
+   * Plotly.relayout applies incremental layout changes and may trigger
+   * internal axis-range recomputation (e.g. when images with data-coordinate
+   * references are updated without explicit axis ranges). Plotly.react
+   * performs full reconciliation of the entire layout in one pass, matching
+   * the behavior of the working pure-JS implementation and avoiding the
+   * intermediate states that cause erratic axis jumping.
    */
   do_relayout() {
     /** @type {Py2JsRelayoutMsg} */
     var msgData: Py2JsRelayoutMsg = this.model.get("_py2js_relayout");
     if (msgData !== null) {
       if (msgData.source_view_id !== this.viewID) {
-        var relayoutData = msgData.relayout_data;
-        relayoutData["_doNotReportToPy"] = true;
-        Plotly.relayout(this.el, msgData.relayout_data);
+        // Apply the relayout diff to a copy of the current layout
+        var plotlyEl = this.el as Plotly.PlotlyHTMLElement;
+        var updatedLayout = _.cloneDeep(plotlyEl.layout);
+        performRelayoutLike(updatedLayout, msgData.relayout_data);
+
+        // Use Plotly.react for atomic full-layout reconciliation
+        Plotly.react(plotlyEl, plotlyEl.data, updatedLayout);
       }
 
       // ### Send layout delta ###
